@@ -1,7 +1,12 @@
 import { prisma } from '../db/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { AuditService } from './audit.service.js';
-import { CreateAreaInput, CreateSubAreaInput } from '../schemas/master.schema.js';
+import {
+  CreateAreaInput,
+  CreateSubAreaInput,
+  UpdateAreaInput,
+  UpdateSubAreaInput,
+} from '../schemas/master.schema.js';
 
 export class AreaService {
   public static async getAll() {
@@ -68,6 +73,43 @@ export class AreaService {
     });
 
     return area;
+  }
+
+  public static async update(id: string, input: UpdateAreaInput, userId?: string) {
+    const area = await prisma.area.findUnique({ where: { id } });
+
+    if (!area) {
+      throw new AppError('Area not found.', 404, 'NOT_FOUND');
+    }
+
+    const displayName = input.name.trim();
+    const normalized = displayName.toLowerCase();
+    const existing = await prisma.area.findUnique({
+      where: { nameNormalized: normalized },
+    });
+
+    if (existing && existing.id !== id) {
+      throw new AppError('Area already inserted.', 400, 'DUPLICATE_AREA');
+    }
+
+    const updated = await prisma.area.update({
+      where: { id },
+      data: {
+        displayName,
+        nameNormalized: normalized,
+      },
+    });
+
+    await AuditService.log({
+      userId,
+      module: 'AREA_MASTER',
+      action: 'EDIT',
+      entityType: 'Area',
+      entityId: updated.id,
+      metadata: { areaName: updated.displayName },
+    });
+
+    return updated;
   }
 
   public static async delete(id: string, userId?: string) {
@@ -186,6 +228,62 @@ export class AreaService {
       nameNormalized: subArea.nameNormalized,
       createdAt: subArea.createdAt,
       updatedAt: subArea.updatedAt,
+    };
+  }
+
+  public static async updateSubArea(id: string, input: UpdateSubAreaInput, userId?: string) {
+    const subArea = await prisma.subArea.findUnique({
+      where: { id },
+      include: { area: true },
+    });
+
+    if (!subArea) {
+      throw new AppError('Sub-area not found.', 404, 'NOT_FOUND');
+    }
+
+    const displayName = input.name.trim();
+    const normalized = displayName.toLowerCase();
+    const existing = await prisma.subArea.findUnique({
+      where: {
+        areaId_nameNormalized: {
+          areaId: subArea.areaId,
+          nameNormalized: normalized,
+        },
+      },
+    });
+
+    if (existing && existing.id !== id) {
+      throw new AppError(
+        `Sub-area "${displayName}" already exists under ${subArea.area.displayName}.`,
+        400,
+        'DUPLICATE_SUB_AREA'
+      );
+    }
+
+    const updated = await prisma.subArea.update({
+      where: { id },
+      data: {
+        displayName,
+        nameNormalized: normalized,
+      },
+    });
+
+    await AuditService.log({
+      userId,
+      module: 'AREA_MASTER',
+      action: 'EDIT_SUB_AREA',
+      entityType: 'SubArea',
+      entityId: updated.id,
+      metadata: { mainArea: subArea.area.displayName, subAreaName: updated.displayName },
+    });
+
+    return {
+      id: updated.id,
+      areaId: updated.areaId,
+      name: updated.displayName,
+      nameNormalized: updated.nameNormalized,
+      createdAt: updated.createdAt,
+      updatedAt: updated.updatedAt,
     };
   }
 

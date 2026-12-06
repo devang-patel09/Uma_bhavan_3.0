@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import request from 'supertest';
+import jwt from 'jsonwebtoken';
+import { app } from '../src/app.js';
 import { prisma } from '../src/db/prisma.js';
+import { env } from '../src/config/env.js';
 import { CodeGenerator } from '../src/utils/codeGenerator.js';
 import { AreaService } from '../src/services/area.service.js';
 import { SurnameService } from '../src/services/surname.service.js';
@@ -48,6 +52,50 @@ describe('Master Data Services & Business Rules', () => {
       );
     });
 
+    it('should update area spelling and normalized name', async () => {
+      vi.spyOn(prisma.area, 'findUnique')
+        .mockResolvedValueOnce({
+          id: 'area_1',
+          displayName: 'Station Road',
+          nameNormalized: 'station road',
+        } as any)
+        .mockResolvedValueOnce(null);
+      vi.spyOn(prisma.area, 'update').mockResolvedValue({
+        id: 'area_1',
+        displayName: 'Station Road East',
+        nameNormalized: 'station road east',
+      } as any);
+      vi.spyOn(prisma.auditLog, 'create').mockResolvedValue({} as any);
+
+      const result = await AreaService.update('area_1', { name: ' Station Road East ' }, 'usr_admin');
+
+      expect(prisma.area.update).toHaveBeenCalledWith({
+        where: { id: 'area_1' },
+        data: { displayName: 'Station Road East', nameNormalized: 'station road east' },
+      });
+      expect(result.displayName).toBe('Station Road East');
+    });
+
+    it('should reject renaming an area to another area name', async () => {
+      const updateSpy = vi.spyOn(prisma.area, 'update');
+      vi.spyOn(prisma.area, 'findUnique')
+        .mockResolvedValueOnce({
+          id: 'area_1',
+          displayName: 'Station Road',
+          nameNormalized: 'station road',
+        } as any)
+        .mockResolvedValueOnce({
+          id: 'area_2',
+          displayName: 'Gamdi Vad',
+          nameNormalized: 'gamdi vad',
+        } as any);
+
+      await expect(AreaService.update('area_1', { name: 'Gamdi Vad' })).rejects.toThrow(
+        'Area already inserted.'
+      );
+      expect(updateSpy).not.toHaveBeenCalled();
+    });
+
     it('should block deletion if linked firms exist', async () => {
       vi.spyOn(prisma.area, 'findUnique').mockResolvedValue({
         id: 'area_1',
@@ -58,6 +106,164 @@ describe('Master Data Services & Business Rules', () => {
       await expect(AreaService.delete('area_1')).rejects.toThrow(
         'Cannot delete area "Gamdi Vad" because 3 firm(s) are linked to it.'
       );
+    });
+
+    it('should update a sub-area spelling and normalized name', async () => {
+      vi.spyOn(prisma.subArea, 'findUnique')
+        .mockResolvedValueOnce({
+          id: 'sub_1',
+          areaId: 'area_1',
+          displayName: 'Station East',
+          nameNormalized: 'station east',
+          area: { displayName: 'Station Road' },
+        } as any)
+        .mockResolvedValueOnce(null);
+      vi.spyOn(prisma.subArea, 'update').mockResolvedValue({
+        id: 'sub_1',
+        areaId: 'area_1',
+        displayName: 'Station West',
+        nameNormalized: 'station west',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as any);
+      vi.spyOn(prisma.auditLog, 'create').mockResolvedValue({} as any);
+
+      const result = await AreaService.updateSubArea('sub_1', { name: ' Station West ' }, 'usr_admin');
+
+      expect(prisma.subArea.update).toHaveBeenCalledWith({
+        where: { id: 'sub_1' },
+        data: { displayName: 'Station West', nameNormalized: 'station west' },
+      });
+      expect(result.name).toBe('Station West');
+    });
+
+    it('should reject a sub-area name already used under the same area', async () => {
+      const updateSpy = vi.spyOn(prisma.subArea, 'update');
+      vi.spyOn(prisma.subArea, 'findUnique')
+        .mockResolvedValueOnce({
+          id: 'sub_1',
+          areaId: 'area_1',
+          displayName: 'Station East',
+          area: { displayName: 'Station Road' },
+        } as any)
+        .mockResolvedValueOnce({
+          id: 'sub_2',
+          areaId: 'area_1',
+          displayName: 'Station West',
+        } as any);
+
+      await expect(
+        AreaService.updateSubArea('sub_1', { name: 'Station West' })
+      ).rejects.toThrow('already exists under Station Road');
+      expect(updateSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('PATCH /api/v1/areas/:id', () => {
+    const tokenFor = (role: 'SUPER_ADMIN' | 'OPERATOR') =>
+      jwt.sign({ id: 'usr_1', username: 'admin', role }, env.JWT_SECRET);
+
+    it('should require authentication', async () => {
+      const response = await request(app)
+        .patch('/api/v1/areas/area_1')
+        .send({ name: 'Station Road East' });
+
+      expect(response.status).toBe(401);
+    });
+
+    it('should restrict updates to super admins', async () => {
+      const response = await request(app)
+        .patch('/api/v1/areas/area_1')
+        .set('Authorization', `Bearer ${tokenFor('OPERATOR')}`)
+        .send({ name: 'Station Road East' });
+
+      expect(response.status).toBe(403);
+    });
+
+    it('should validate the area name and update valid requests', async () => {
+      const token = tokenFor('SUPER_ADMIN');
+      const invalid = await request(app)
+        .patch('/api/v1/areas/area_1')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'A' });
+
+      expect(invalid.status).toBe(400);
+
+      vi.spyOn(prisma.area, 'findUnique')
+        .mockResolvedValueOnce({
+          id: 'area_1',
+          displayName: 'Station Road',
+          nameNormalized: 'station road',
+        } as any)
+        .mockResolvedValueOnce(null);
+      vi.spyOn(prisma.area, 'update').mockResolvedValue({
+        id: 'area_1',
+        displayName: 'Station Road East',
+        nameNormalized: 'station road east',
+      } as any);
+      vi.spyOn(prisma.auditLog, 'create').mockResolvedValue({} as any);
+
+      const valid = await request(app)
+        .patch('/api/v1/areas/area_1')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: ' Station Road East ' });
+
+      expect(valid.status).toBe(200);
+      expect(valid.body.data.displayName).toBe('Station Road East');
+    });
+  });
+
+  describe('PATCH /api/v1/areas/sub-areas/:id', () => {
+    const tokenFor = (role: 'SUPER_ADMIN' | 'OPERATOR') =>
+      jwt.sign({ id: 'usr_1', username: 'admin', role }, env.JWT_SECRET);
+
+    it('should require authentication and restrict updates to super admins', async () => {
+      const unauthenticated = await request(app)
+        .patch('/api/v1/areas/sub-areas/sub_1')
+        .send({ name: 'Station West' });
+      expect(unauthenticated.status).toBe(401);
+
+      const operator = await request(app)
+        .patch('/api/v1/areas/sub-areas/sub_1')
+        .set('Authorization', `Bearer ${tokenFor('OPERATOR')}`)
+        .send({ name: 'Station West' });
+      expect(operator.status).toBe(403);
+    });
+
+    it('should validate the name and update valid requests', async () => {
+      const token = tokenFor('SUPER_ADMIN');
+      const invalid = await request(app)
+        .patch('/api/v1/areas/sub-areas/sub_1')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'A' });
+      expect(invalid.status).toBe(400);
+
+      vi.spyOn(prisma.subArea, 'findUnique')
+        .mockResolvedValueOnce({
+          id: 'sub_1',
+          areaId: 'area_1',
+          displayName: 'Station East',
+          nameNormalized: 'station east',
+          area: { displayName: 'Station Road' },
+        } as any)
+        .mockResolvedValueOnce(null);
+      vi.spyOn(prisma.subArea, 'update').mockResolvedValue({
+        id: 'sub_1',
+        areaId: 'area_1',
+        displayName: 'Station West',
+        nameNormalized: 'station west',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as any);
+      vi.spyOn(prisma.auditLog, 'create').mockResolvedValue({} as any);
+
+      const valid = await request(app)
+        .patch('/api/v1/areas/sub-areas/sub_1')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: ' Station West ' });
+
+      expect(valid.status).toBe(200);
+      expect(valid.body.data.name).toBe('Station West');
     });
   });
 

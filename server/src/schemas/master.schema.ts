@@ -4,7 +4,15 @@ export const createAreaSchema = z.object({
   name: z.string().trim().min(2, 'Area name must be at least 2 characters long'),
 });
 
+export const updateAreaSchema = z.object({
+  name: z.string().trim().min(2, 'Area name must be at least 2 characters long'),
+});
+
 export const createSubAreaSchema = z.object({
+  name: z.string().trim().min(2, 'Sub-area name must be at least 2 characters long'),
+});
+
+export const updateSubAreaSchema = z.object({
   name: z.string().trim().min(2, 'Sub-area name must be at least 2 characters long'),
 });
 
@@ -33,7 +41,9 @@ export const updateFirmSchema = z.object({
 });
 
 export type CreateAreaInput = z.infer<typeof createAreaSchema>;
+export type UpdateAreaInput = z.infer<typeof updateAreaSchema>;
 export type CreateSubAreaInput = z.infer<typeof createSubAreaSchema>;
+export type UpdateSubAreaInput = z.infer<typeof updateSubAreaSchema>;
 export type CreateSurnameInput = z.infer<typeof createSurnameSchema>;
 export type CreateFirmInput = z.infer<typeof createFirmSchema>;
 export type UpdateFirmInput = z.infer<typeof updateFirmSchema>;

@@ -2,7 +2,10 @@ import React, { useState, useEffect } from 'react';
 import {
   Layers,
   Plus,
+  Edit2,
+  Check,
   Trash2,
+  X,
   MapPin,
   Tag,
   AlertCircle,
@@ -42,13 +45,18 @@ export const Masters: React.FC = () => {
   const [areas, setAreas] = useState<AreaItem[]>([]);
   const [surnames, setSurnames] = useState<SurnameItem[]>([]);
   const [newArea, setNewArea] = useState('');
+  const [editingAreaId, setEditingAreaId] = useState<string | null>(null);
   const [newSurname, setNewSurname] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isSavingArea, setIsSavingArea] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Sub-area state
   const [expandedAreaId, setExpandedAreaId] = useState<string | null>(null);
   const [newSubAreaName, setNewSubAreaName] = useState('');
+  const [editingSubAreaId, setEditingSubAreaId] = useState<string | null>(null);
+  const [editedSubAreaName, setEditedSubAreaName] = useState('');
+  const [isSavingSubArea, setIsSavingSubArea] = useState(false);
   const [subAreaLoading, setSubAreaLoading] = useState<string | null>(null); // areaId being loaded
 
   const fetchMasters = async () => {
@@ -76,21 +84,47 @@ export const Masters: React.FC = () => {
     fetchMasters();
   }, []);
 
-  const handleAddArea = async (e: React.FormEvent) => {
+  const handleSubmitArea = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newArea.trim()) return;
     setError(null);
+    setIsSavingArea(true);
     try {
-      const res = await api.post('/v1/areas', { name: newArea.trim() });
-      const d = res.data.data;
-      setAreas((prev) => [
-        ...prev,
-        { id: d.id, name: d.displayName, firmsCount: 0, subAreasCount: 0, subAreas: [] },
-      ]);
+      if (editingAreaId) {
+        const res = await api.patch(`/v1/areas/${editingAreaId}`, { name: newArea.trim() });
+        const updatedArea = res.data.data;
+        setAreas((prev) =>
+          prev
+            .map((area) => area.id === editingAreaId ? { ...area, name: updatedArea.displayName } : area)
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+        setEditingAreaId(null);
+      } else {
+        const res = await api.post('/v1/areas', { name: newArea.trim() });
+        const area = res.data.data;
+        setAreas((prev) =>
+          [...prev, { id: area.id, name: area.displayName, firmsCount: 0, subAreasCount: 0, subAreas: [] }]
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+      }
       setNewArea('');
     } catch (err: any) {
-      setError(err.message || 'Failed to add area.');
+      setError(err.message || (editingAreaId ? 'Failed to update area.' : 'Failed to add area.'));
+    } finally {
+      setIsSavingArea(false);
     }
+  };
+
+  const startEditingArea = (area: AreaItem) => {
+    setEditingAreaId(area.id);
+    setNewArea(area.name);
+    setError(null);
+  };
+
+  const cancelEditingArea = () => {
+    setEditingAreaId(null);
+    setNewArea('');
+    setError(null);
   };
 
   const handleDeleteArea = async (id: string, name: string) => {
@@ -105,6 +139,8 @@ export const Masters: React.FC = () => {
   };
 
   const toggleAreaExpand = async (areaId: string) => {
+    setEditingSubAreaId(null);
+    setEditedSubAreaName('');
     if (expandedAreaId === areaId) {
       setExpandedAreaId(null);
       return;
@@ -156,6 +192,52 @@ export const Masters: React.FC = () => {
     }
   };
 
+  const startEditingSubArea = (subArea: SubAreaItem) => {
+    setEditingSubAreaId(subArea.id);
+    setEditedSubAreaName(subArea.name);
+    setError(null);
+  };
+
+  const cancelEditingSubArea = () => {
+    setEditingSubAreaId(null);
+    setEditedSubAreaName('');
+    setError(null);
+  };
+
+  const handleUpdateSubArea = async (e: React.FormEvent, subAreaId: string, areaId: string) => {
+    e.preventDefault();
+    if (!editedSubAreaName.trim()) return;
+    setError(null);
+    setIsSavingSubArea(true);
+    try {
+      const res = await api.patch(`/v1/areas/sub-areas/${subAreaId}`, {
+        name: editedSubAreaName.trim(),
+      });
+      const updatedSubArea = res.data.data;
+      setAreas((prev) =>
+        prev.map((area) =>
+          area.id === areaId
+            ? {
+                ...area,
+                subAreas: area.subAreas
+                  .map((subArea) =>
+                    subArea.id === subAreaId
+                      ? { ...subArea, name: updatedSubArea.name, nameNormalized: updatedSubArea.nameNormalized }
+                      : subArea
+                  )
+                  .sort((a, b) => a.name.localeCompare(b.name)),
+              }
+            : area
+        )
+      );
+      cancelEditingSubArea();
+    } catch (err: any) {
+      setError(err.message || 'Failed to update sub-area.');
+    } finally {
+      setIsSavingSubArea(false);
+    }
+  };
+
   const handleDeleteSubArea = async (subAreaId: string, subAreaName: string, parentAreaId: string) => {
     if (!window.confirm(`Delete sub-area "${subAreaName}"?`)) return;
     setError(null);
@@ -172,6 +254,7 @@ export const Masters: React.FC = () => {
             : a
         )
       );
+      if (editingSubAreaId === subAreaId) cancelEditingSubArea();
     } catch (err: any) {
       setError(err.message || 'Failed to delete sub-area.');
     }
@@ -274,10 +357,12 @@ export const Masters: React.FC = () => {
           {/* Add Area Form */}
           <div className="card-premium h-fit space-y-4">
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Add New Main Area</h2>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                {editingAreaId ? 'Edit Main Area' : 'Add New Main Area'}
+              </h2>
               <p className="mt-0.5 text-xs text-slate-500">Press Enter to submit quickly</p>
             </div>
-            <form onSubmit={handleAddArea} className="space-y-3">
+            <form onSubmit={handleSubmitArea} className="space-y-3">
               <input
                 type="text"
                 required
@@ -286,10 +371,17 @@ export const Masters: React.FC = () => {
                 placeholder="e.g. Station Road, Anand"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-800 focus:border-brand-orange focus:outline-none focus:ring-1 focus:ring-brand-orange dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
-              <button type="submit" className="btn-primary w-full">
-                <Plus className="h-4 w-4" />
-                <span>Save Area</span>
+              <button type="submit" disabled={isSavingArea} className="btn-primary w-full">
+                {isSavingArea
+                  ? <Loader2 className="h-4 w-4 animate-spin" />
+                  : editingAreaId ? <Edit2 className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                <span>{editingAreaId ? 'Update Area' : 'Save Area'}</span>
               </button>
+              {editingAreaId && (
+                <button type="button" onClick={cancelEditingArea} className="btn-secondary w-full">
+                  Cancel
+                </button>
+              )}
             </form>
 
             <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
@@ -352,6 +444,13 @@ export const Masters: React.FC = () => {
                         </td>
                         <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                           <button
+                            onClick={() => startEditingArea(a)}
+                            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-brand-terracotta dark:hover:bg-slate-800 transition"
+                            title="Edit Area"
+                          >
+                            <Edit2 className="h-4 w-4" />
+                          </button>
+                          <button
                             onClick={() => handleDeleteArea(a.id, a.name)}
                             className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-slate-800 transition"
                             title="Delete Area"
@@ -391,21 +490,69 @@ export const Masters: React.FC = () => {
                                           key={sa.id}
                                           className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-800"
                                         >
-                                          <div>
-                                            <span className="text-xs font-semibold text-slate-800 dark:text-white">
-                                              {sa.name}
-                                            </span>
-                                            <span className="ml-2 text-xs text-slate-400">
-                                              {sa.firmsCount} firms
-                                            </span>
-                                          </div>
-                                          <button
-                                            onClick={() => handleDeleteSubArea(sa.id, sa.name, a.id)}
-                                            className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-slate-700 transition"
-                                            title="Delete Sub-Area"
-                                          >
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                          </button>
+                                          {editingSubAreaId === sa.id ? (
+                                            <form
+                                              onSubmit={(e) => handleUpdateSubArea(e, sa.id, a.id)}
+                                              onClick={(e) => e.stopPropagation()}
+                                              className="flex flex-1 items-center gap-2"
+                                            >
+                                              <input
+                                                type="text"
+                                                required
+                                                autoFocus
+                                                value={editedSubAreaName}
+                                                onChange={(e) => setEditedSubAreaName(e.target.value)}
+                                                className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-brand-orange focus:outline-none focus:ring-1 focus:ring-brand-orange dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100"
+                                                aria-label={`Edit ${sa.name}`}
+                                              />
+                                              <button
+                                                type="submit"
+                                                disabled={isSavingSubArea}
+                                                className="rounded p-1 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50 dark:hover:bg-slate-700"
+                                                title="Save Sub-Area"
+                                              >
+                                                {isSavingSubArea
+                                                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                  : <Check className="h-3.5 w-3.5" />}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={cancelEditingSubArea}
+                                                disabled={isSavingSubArea}
+                                                className="rounded p-1 text-slate-400 hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-700"
+                                                title="Cancel"
+                                              >
+                                                <X className="h-3.5 w-3.5" />
+                                              </button>
+                                            </form>
+                                          ) : (
+                                            <>
+                                              <div>
+                                                <span className="text-xs font-semibold text-slate-800 dark:text-white">
+                                                  {sa.name}
+                                                </span>
+                                                <span className="ml-2 text-xs text-slate-400">
+                                                  {sa.firmsCount} firms
+                                                </span>
+                                              </div>
+                                              <div className="flex items-center gap-1">
+                                                <button
+                                                  onClick={() => startEditingSubArea(sa)}
+                                                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-brand-terracotta dark:hover:bg-slate-700 transition"
+                                                  title="Edit Sub-Area"
+                                                >
+                                                  <Edit2 className="h-3.5 w-3.5" />
+                                                </button>
+                                                <button
+                                                  onClick={() => handleDeleteSubArea(sa.id, sa.name, a.id)}
+                                                  className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-slate-700 transition"
+                                                  title="Delete Sub-Area"
+                                                >
+                                                  <Trash2 className="h-3.5 w-3.5" />
+                                                </button>
+                                              </div>
+                                            </>
+                                          )}
                                         </div>
                                       ))}
                                     </div>
