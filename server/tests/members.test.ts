@@ -311,7 +311,7 @@ describe('Parental Surname Rule (married women only)', () => {
       surnameId: 'sur_1',
       surname: { id: 'sur_1', displayName: 'Patel' },
       firmId: 'firm_1',
-      firm: { id: 'firm_1', firmCode: 'F001', firmName: 'Umiya Traders', firmType: 'PERMANENT' },
+      firm: { id: 'firm_1', firmCode: 'F001', firmName: 'Umiya Traders', firmType: 'PERMANENT', address: 'Station Road, Anand' },
       homeAddress: 'Anand',
       male18PlusCount: 0,
       _count: { members: 1 },
@@ -334,6 +334,7 @@ describe('Parental Surname Rule (married women only)', () => {
     expect(fam.surname).toBe('Patel');
     expect(fam.firmCode).toBe('F001');
     expect(fam.firmName).toBe('Umiya Traders');
+    expect(fam.firmAddress).toBe('Station Road, Anand');
     expect(fam.totalMembers).toBe(1);
     expect(fam.members[0].parentalSurname).toBe('Amin');
   });

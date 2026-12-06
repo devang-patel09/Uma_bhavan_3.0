@@ -57,6 +57,7 @@ interface FamilyRecord {
   firmCode: string;
   firmName: string;
   firmType?: 'PERMANENT' | 'NOMINAL';
+  firmAddress?: string;
   homeAddress: string;
   male18PlusCount: number;
   totalMembers: number;
@@ -112,6 +113,7 @@ export const Members: React.FC = () => {
 
   // Modal states
   const [showAddFamilyModal, setShowAddFamilyModal] = useState(false);
+  const [editingFamily, setEditingFamily] = useState<FamilyRecord | null>(null);
   const [viewingFamily, setViewingFamily] = useState<FamilyRecord | null>(null);
   const [migratingFamily, setMigratingFamily] = useState<FamilyRecord | null>(null);
   const [showAddMemberModal, setShowAddMemberModal] = useState(false);
@@ -223,6 +225,7 @@ export const Members: React.FC = () => {
   };
 
   const openAddFamily = () => {
+    setEditingFamily(null);
     setFamilyId(`FAM-${Math.floor(1000 + Math.random() * 9000)}`);
     setSurnameId(surnames[0]?.id || '');
     setFamilyHeadName('');
@@ -232,24 +235,49 @@ export const Members: React.FC = () => {
     setShowAddFamilyModal(true);
   };
 
-  const handleCreateFamily = async (e: React.FormEvent) => {
+  const openEditFamily = (family: FamilyRecord) => {
+    setEditingFamily(family);
+    setFamilyId(family.familyId);
+    setFamilyHeadName(family.familyHeadName);
+    setSurnameId(family.surnameId);
+    setFirmId(family.firmId);
+    setHomeAddress(family.homeAddress);
+    setError(null);
+    setShowAddFamilyModal(true);
+  };
+
+  const closeFamilyForm = () => {
+    setShowAddFamilyModal(false);
+    setEditingFamily(null);
+  };
+
+  const handleSubmitFamily = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setIsSubmitting(true);
     try {
-      await api.post('/v1/members', {
-        memberType: selectedFirmType,
-        familyId,
-        familyHeadName,
-        surnameId,
-        firmId,
-        homeAddress,
-        members: [],
-      });
-      setShowAddFamilyModal(false);
+      if (editingFamily) {
+        await api.patch(`/v1/members/${editingFamily.id}`, {
+          familyHeadName,
+          surnameId,
+          firmId,
+          homeAddress,
+        });
+      } else {
+        await api.post('/v1/members', {
+          memberType: selectedFirmType,
+          familyId,
+          familyHeadName,
+          surnameId,
+          firmId,
+          homeAddress,
+          members: [],
+        });
+      }
+      closeFamilyForm();
       fetchData();
     } catch (err: any) {
-      setError(err.message || 'Failed to create family.');
+      setError(err.message || (editingFamily ? 'Failed to update family.' : 'Failed to create family.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -461,7 +489,7 @@ export const Members: React.FC = () => {
   };
 
   // Esc closes the top-most popup (child popups register after their parent)
-  useEscapeKey(() => setShowAddFamilyModal(false), showAddFamilyModal);
+  useEscapeKey(closeFamilyForm, showAddFamilyModal);
   useEscapeKey(() => setViewingFamily(null), viewingFamily !== null);
   useEscapeKey(() => setMigratingFamily(null), migratingFamily !== null);
   useEscapeKey(() => setShowAddMemberModal(false), showAddMemberModal);
@@ -570,8 +598,14 @@ export const Members: React.FC = () => {
                     <td className="px-4 py-3 text-center font-semibold">{fam.totalMembers || fam.members?.length || 0}</td>
                     <td className="px-4 py-3 text-center font-bold text-brand-terracotta">{fam.male18PlusCount}</td>
                     <td className="px-4 py-3 text-right space-x-1 no-print" onClick={(e) => e.stopPropagation()}>
+                      <button onClick={() => openEditFamily(fam)} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-brand-terracotta transition" title="Edit Family">
+                        <Edit2 className="h-4 w-4" />
+                      </button>
                       <button onClick={() => setViewingFamily(fam)} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition" title="Manage Family">
                         <Eye className="h-4 w-4" />
+                      </button>
+                      <button onClick={() => printFamily(fam)} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-brand-terracotta transition" title="Print Family">
+                        <Printer className="h-4 w-4" />
                       </button>
                       <button onClick={() => openMigration(fam)} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-brand-terracotta transition" title="Migrate Family">
                         <GitMerge className="h-4 w-4" />
@@ -602,13 +636,13 @@ export const Members: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800 mb-4">
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">Add New Family Record</h2>
-              <button onClick={() => setShowAddFamilyModal(false)} className="text-slate-400 hover:text-slate-600"><X className="h-5 w-5" /></button>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">{editingFamily ? 'Edit Family Details' : 'Add New Family Record'}</h2>
+              <button onClick={closeFamilyForm} className="text-slate-400 hover:text-slate-600"><X className="h-5 w-5" /></button>
             </div>
 
             {error && <div className="mb-3 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-700"><AlertCircle className="h-4 w-4 shrink-0 mt-0.5" /><span>{error}</span></div>}
 
-            <form onSubmit={handleCreateFamily} className="space-y-4">
+            <form onSubmit={handleSubmitFamily} className="space-y-4">
               {/* Firm – drives memberType */}
               <div>
                 <label className={labelCls}>Associated Firm * <span className="font-normal text-slate-400">(Classification is inherited from Firm Type)</span></label>
@@ -630,8 +664,17 @@ export const Members: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={labelCls}>Family ID (Unique) *</label>
-                  <input type="text" required value={familyId} onChange={(e) => setFamilyId(e.target.value)} className={inputCls} placeholder="e.g. FAM-1001" />
+                  <label className={labelCls}>Yuvasangh Family ID (Unique) *</label>
+                  <input
+                    type="text"
+                    required
+                    value={familyId}
+                    onChange={(e) => setFamilyId(e.target.value)}
+                    className={inputCls}
+                    placeholder="e.g. FAM-1001"
+                    disabled={Boolean(editingFamily)}
+                  />
+                  {editingFamily && <p className="mt-1 text-xs text-slate-500">Family ID cannot be changed.</p>}
                 </div>
                 <div>
                   <label className={labelCls}>Family Head Name *</label>
@@ -653,9 +696,11 @@ export const Members: React.FC = () => {
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowAddFamilyModal(false)} className="btn-secondary text-xs">Cancel</button>
+                <button type="button" onClick={closeFamilyForm} className="btn-secondary text-xs">Cancel</button>
                 <button type="submit" disabled={isSubmitting} className="btn-primary text-xs">
-                  {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <span>Create Family</span>}
+                  {isSubmitting
+                    ? <Loader2 className="h-4 w-4 animate-spin" />
+                    : <span>{editingFamily ? 'Save Changes' : 'Create Family'}</span>}
                 </button>
               </div>
             </form>
@@ -1057,7 +1102,7 @@ export const Members: React.FC = () => {
                   <p className="text-xs font-semibold text-slate-600 mb-2 dark:text-slate-300">New Family Details</p>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className={labelCls}>Family ID *</label>
+                      <label className={labelCls}>Yuvasangh Family ID *</label>
                       <input type="text" required value={newFamilyId} onChange={(e) => setNewFamilyId(e.target.value)} className={inputCls} />
                     </div>
                     <div>

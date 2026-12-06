@@ -14,7 +14,7 @@ import {
 
 const FAMILY_INCLUDE = {
   surname: { select: { id: true, displayName: true } },
-  firm: { select: { id: true, firmCode: true, firmName: true, firmType: true } },
+  firm: { select: { id: true, firmCode: true, firmName: true, firmType: true, address: true } },
   members: {
     include: {
       parentalSurname: { select: { id: true, displayName: true } },
@@ -47,6 +47,7 @@ function toFamilyDto(r: FamilyWithRelations) {
     firmCode: r.firm.firmCode,
     firmName: r.firm.firmName,
     firmType: r.firm.firmType,
+    firmAddress: r.firm.address,
     homeAddress: r.homeAddress,
     male18PlusCount: r.male18PlusCount,
     totalMembers: r._count.members,

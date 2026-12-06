@@ -7,31 +7,41 @@
  */
 
 const esc = (v: unknown): string =>
-  String(v ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 
-const dash = (v: unknown): string => (v === null || v === undefined || v === '' ? '—' : esc(v));
+const dash = (v: unknown): string =>
+  v === null || v === undefined || v === "" ? "—" : esc(v);
 
 const BLOOD_GROUP_LABELS: Record<string, string> = {
-  A_POSITIVE: 'A+', A_NEGATIVE: 'A-',
-  B_POSITIVE: 'B+', B_NEGATIVE: 'B-',
-  AB_POSITIVE: 'AB+', AB_NEGATIVE: 'AB-',
-  O_POSITIVE: 'O+', O_NEGATIVE: 'O-',
-  UNKNOWN: '—',
+  A_POSITIVE: "A+",
+  A_NEGATIVE: "A-",
+  B_POSITIVE: "B+",
+  B_NEGATIVE: "B-",
+  AB_POSITIVE: "AB+",
+  AB_NEGATIVE: "AB-",
+  O_POSITIVE: "O+",
+  O_NEGATIVE: "O-",
+  UNKNOWN: "—",
 };
 
 const titleCase = (v: string | null | undefined): string =>
-  v ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase() : '—';
+  v ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase() : "—";
 
 const formatDate = (d: string | Date | null | undefined): string => {
-  if (!d) return '—';
-  const date = typeof d === 'string' ? new Date(d) : d;
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  if (!d) return "—";
+  const date = typeof d === "string" ? new Date(d) : d;
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 };
 
 const PRINT_CSS = `
@@ -50,9 +60,11 @@ const PRINT_CSS = `
     print-color-adjust: exact;
   }
   .doc-header {
-    display: flex; justify-content: space-between; align-items: flex-end;
+    display: flex; justify-content: center; align-items: center;
     border-bottom: 3px solid #c2410c; padding-bottom: 8px; margin-bottom: 16px;
   }
+  .doc-logo-wrap { width: 100%; text-align: center; }
+  .doc-logo { display: block; width: 150px; height: 80px; object-fit: contain; margin: 0 auto; }
   .org { font-size: 18pt; font-weight: 800; letter-spacing: 0.5px; color: #9a3412; }
   .org-sub { font-size: 9pt; color: #64748b; margin-top: 2px; }
   .doc-meta { text-align: right; font-size: 9pt; color: #64748b; }
@@ -83,6 +95,8 @@ const PRINT_CSS = `
   .label { font-size: 8pt; font-weight: 700; text-transform: uppercase; color: #64748b; letter-spacing: 0.4px; }
   .value { font-size: 10.5pt; font-weight: 600; margin-top: 2px; }
   table.data { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  table.family-members { table-layout: fixed; }
+  .family-members th, .family-members td { overflow-wrap: anywhere; }
   table.data thead { display: table-header-group; }
   table.data th {
     background: rgba(255, 247, 237, 0.85); color: #9a3412; text-align: left; font-size: 8.5pt;
@@ -104,8 +118,12 @@ const PRINT_CSS = `
 `;
 
 function wrap(title: string, body: string): string {
-  const printedOn = new Date().toLocaleString('en-IN', {
-    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  const printedOn = new Date().toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
   return `<!doctype html>
 <html lang="en">
@@ -121,11 +139,10 @@ function wrap(title: string, body: string): string {
   <tfoot><tr><td><div class="page-bottom"></div></td></tr></tfoot>
   <tbody><tr><td>
   <div class="doc-header">
-    <div>
-      <div class="org">UMA BHAVAN</div>
-      <div class="org-sub">Community Management System • Anand, Gujarat (388001)</div>
+    <div class="doc-logo-wrap">
+      <img class="doc-logo" src="${esc(window.location.origin)}/logo.png" alt="Uma Bhavan" />
+      <h1 class="doc-title" style="font-size: 20pt;">વસ્તી ગણત્રી ફોર્મ <span class="code"></span></h1>
     </div>
-    <div class="doc-meta">Printed on<br/><strong>${esc(printedOn)}</strong></div>
   </div>
   ${body}
   <div class="doc-footer">
@@ -140,10 +157,16 @@ function wrap(title: string, body: string): string {
 
 /** Prints a full HTML document via a hidden iframe so the app UI is untouched. */
 export function printHtml(title: string, body: string): void {
-  const iframe = document.createElement('iframe');
-  iframe.setAttribute('aria-hidden', 'true');
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
   Object.assign(iframe.style, {
-    position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0', visibility: 'hidden',
+    position: "fixed",
+    right: "0",
+    bottom: "0",
+    width: "0",
+    height: "0",
+    border: "0",
+    visibility: "hidden",
   });
   document.body.appendChild(iframe);
 
@@ -159,13 +182,17 @@ export function printHtml(title: string, body: string): void {
   doc.close();
 
   const cleanup = () => setTimeout(() => iframe.remove(), 500);
-  win.addEventListener('afterprint', cleanup);
+  win.addEventListener("afterprint", cleanup);
 
   // Wait for images (the watermark) to load, then give layout a tick before printing.
   const imagesReady = Promise.all(
     Array.from(doc.images).map((img) =>
-      img.complete ? Promise.resolve() : new Promise<void>((resolve) => { img.onload = img.onerror = () => resolve(); })
-    )
+      img.complete
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            img.onload = img.onerror = () => resolve();
+          }),
+    ),
   );
   const timeout = new Promise<void>((resolve) => setTimeout(resolve, 3000));
   void Promise.race([imagesReady, timeout]).then(() => {
@@ -179,7 +206,7 @@ export function printHtml(title: string, body: string): void {
 }
 
 const typeBadge = (t: string | undefined | null) =>
-  t === 'NOMINAL'
+  t === "NOMINAL"
     ? '<span class="badge badge-nominal">Nominal</span>'
     : '<span class="badge badge-permanent">Permanent</span>';
 
@@ -188,7 +215,7 @@ const typeBadge = (t: string | undefined | null) =>
 export interface PrintableFirm {
   firmCode: string;
   firmName: string;
-  firmType: 'PERMANENT' | 'NOMINAL';
+  firmType: "PERMANENT" | "NOMINAL";
   familyHeadName: string | null;
   areaName: string;
   subAreaName: string | null;
@@ -215,7 +242,10 @@ export function printFirm(f: PrintableFirm): void {
   printHtml(`Firm ${f.firmCode}`, body);
 }
 
-export function printFirmList(firms: PrintableFirm[], filterLabel?: string): void {
+export function printFirmList(
+  firms: PrintableFirm[],
+  filterLabel?: string,
+): void {
   const rows = firms
     .map(
       (f, i) => `
@@ -225,15 +255,15 @@ export function printFirmList(firms: PrintableFirm[], filterLabel?: string): voi
         <td>${typeBadge(f.firmType)}</td>
         <td><strong>${esc(f.firmName)}</strong></td>
         <td>${dash(f.familyHeadName)}</td>
-        <td>${dash(f.areaName)}${f.subAreaName ? `<br/><span class="muted">${esc(f.subAreaName)}</span>` : ''}</td>
-        <td>${dash(f.address)}${f.pincode ? ` – ${esc(f.pincode)}` : ''}</td>
+        <td>${dash(f.areaName)}${f.subAreaName ? `<br/><span class="muted">${esc(f.subAreaName)}</span>` : ""}</td>
+        <td>${dash(f.address)}${f.pincode ? ` – ${esc(f.pincode)}` : ""}</td>
         <td class="num">${esc(f.familiesCount)}</td>
-      </tr>`
+      </tr>`,
     )
-    .join('');
-  const permanent = firms.filter((f) => f.firmType === 'PERMANENT').length;
+    .join("");
+  const permanent = firms.filter((f) => f.firmType === "PERMANENT").length;
   const body = `
-    <h1 class="doc-title">Firm Master — List${filterLabel ? ` <span class="muted">(${esc(filterLabel)})</span>` : ''}</h1>
+    <h1 class="doc-title">Firm Master — List${filterLabel ? ` <span class="muted">(${esc(filterLabel)})</span>` : ""}</h1>
     <table class="data">
       <thead>
         <tr><th class="num">#</th><th>Code</th><th>Type</th><th>Firm Name</th><th>Head</th><th>Area / Sub-Area</th><th>Address</th><th class="num">Families</th></tr>
@@ -241,7 +271,7 @@ export function printFirmList(firms: PrintableFirm[], filterLabel?: string): voi
       <tbody>${rows || '<tr><td colspan="8" class="num muted">No firms to display.</td></tr>'}</tbody>
     </table>
     <div class="summary">Total firms: <strong>${firms.length}</strong> &nbsp;•&nbsp; Permanent: <strong>${permanent}</strong> &nbsp;•&nbsp; Nominal: <strong>${firms.length - permanent}</strong></div>`;
-  printHtml('Firm Master List', body);
+  printHtml("Firm Master List", body);
 }
 
 // ── Families ────────────────────────────────────────────────────────────────
@@ -259,12 +289,13 @@ export interface PrintableMember {
 
 export interface PrintableFamily {
   memberCode: string;
-  memberType: 'PERMANENT' | 'NOMINAL';
+  memberType: "PERMANENT" | "NOMINAL";
   familyId: string;
   familyHeadName: string;
   surname?: string;
   firmCode?: string;
   firmName?: string;
+  firmAddress?: string;
   homeAddress: string;
   male18PlusCount: number;
   members: PrintableMember[];
@@ -277,37 +308,50 @@ export function printFamily(fam: PrintableFamily): void {
       (m, i) => `
       <tr>
         <td class="num">${i + 1}</td>
-        <td><strong>${esc(m.name)}</strong></td>
+        <td>${esc(m.name)}</td>
         <td>${formatDate(m.dob)}</td>
-        <td class="num">${esc(m.age)}</td>
+        
         <td>${titleCase(m.gender)}</td>
         <td class="num">${esc(BLOOD_GROUP_LABELS[m.bloodGroup] ?? m.bloodGroup)}</td>
         <td>${titleCase(m.maritalStatus)}</td>
         <td>${dash(m.parentalSurname)}</td>
         <td>${dash(m.mobile)}</td>
-      </tr>`
+      </tr>`,
     )
-    .join('');
-  const firm = fam.firmName ? `${esc(fam.firmName)}${fam.firmCode ? ` (<span class="code">${esc(fam.firmCode)}</span>)` : ''}` : '—';
+    .join("");
+  const firm = fam.firmName
+    ? `${esc(fam.firmName)}${fam.firmCode ? ` (<span class="code">${esc(fam.firmCode)}</span>)` : ""}`
+    : "—";
   const body = `
-    <h1 class="doc-title">Family Record — <span class="code">${esc(fam.memberCode)}</span></h1>
+    
     <div class="details">
-      <div class="field"><div class="label">Member Code</div><div class="value code">${esc(fam.memberCode)}</div></div>
-      <div class="field"><div class="label">Type</div><div class="value">${typeBadge(fam.memberType)}</div></div>
-      <div class="field"><div class="label">Family ID</div><div class="value">${esc(fam.familyId)}</div></div>
-      <div class="field"><div class="label">Surname</div><div class="value">${dash(fam.surname)}</div></div>
-      <div class="field"><div class="label">Family Head</div><div class="value">${esc(fam.familyHeadName)}</div></div>
-      <div class="field"><div class="label">Firm</div><div class="value">${firm}</div></div>
-      <div class="field"><div class="label">Total Members</div><div class="value">${members.length}</div></div>
-      <div class="field"><div class="label">18+ Males</div><div class="value">${esc(fam.male18PlusCount)}</div></div>
-      <div class="field full"><div class="label">Home Address</div><div class="value">${dash(fam.homeAddress)}</div></div>
+    <div class="field"><div class="label">Firm</div><div class="value" style="text-transform: uppercase;"><b>${firm}</b><br>${dash(fam.firmAddress)}</div></div>
+     <div>   
+    <div class="field"><div class="label">Family Head</div><div class="value" style="text-transform: uppercase; height: 5rem;"><b>${esc(fam.familyHeadName)} ${dash(fam.surname)}</b><br>${dash(fam.homeAddress)}</div></div>
+      <div class="field" style ="display: flex; gap: 1rem;">
+      <div><div class="label" >Yuvasangh Family ID</div><div class="value">${esc(fam.familyId)}</div></div>
+      <div><div class="label">18+ Males</div><div class="value">${esc(fam.male18PlusCount)}</div></div>
+      </div>     
+      
+      </div>
+      
     </div>
     <div class="section-title">Family Members</div>
-    <table class="data">
+    <table class="data family-members">
+      <colgroup>
+        <col style="width: 6%" />
+        <col style="width: 27%" />
+        <col style="width: 13%" />
+        <col style="width: 10%" />
+        <col style="width: 8.5%" />
+        <col style="width: 11%" />
+        <col style="width: 12%" />
+        <col style="width: 12.5%" />
+      </colgroup>
       <thead>
-        <tr><th class="num">#</th><th>Name</th><th>Date of Birth</th><th class="num">Age</th><th>Gender</th><th class="num">Blood</th><th>Marital Status</th><th>Parental Surname</th><th>Mobile</th></tr>
+        <tr><th class="num">Sr.No</th><th>Name</th><th>Date of Birth</th><th>Gender</th><th class="num">Blood</th><th>Marital Status</th><th>Parental Surname</th><th>Mobile</th></tr>
       </thead>
-      <tbody>${rows || '<tr><td colspan="9" class="num muted">No members added yet.</td></tr>'}</tbody>
+      <tbody>${rows || '<tr><td colspan="8" class="num muted">No members added yet.</td></tr>'}</tbody>
     </table>
     <div class="signature"><div>Authorised Signature</div></div>`;
   printHtml(`Family ${fam.memberCode}`, body);
